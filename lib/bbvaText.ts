@@ -21,7 +21,7 @@ function splitFixed(tail: string) {
   const t = tail.replace(/\s+$/, "");
   if (t.length <= 27) return { merchant: t.trim(), city: null as string | null };
   // La ciudad va cortada a 13 letras («CASTELLON DE »): quita la palabra suelta del final
-  const city = t.slice(25, 38).trim().replace(/\s+(de|del|la|las|los|el)$/i, "");
+  const city = t.slice(25, 38).trim().replace(/(\s+(de|del|la|las|los|el|[a-z]))+$/i, "");
   return { merchant: t.slice(0, 25).trim(), city: city || null };
 }
 
