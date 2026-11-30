@@ -2,6 +2,8 @@
 import { createSign } from "crypto";
 import type { Movement } from "./movement";
 import { mccLabel } from "./mcc";
+import { parseBbvaPurchase, purchaseDetail } from "./bbvaText";
+import { norm } from "./bankSuggest";
 
 const API = "https://api.enablebanking.com";
 
@@ -195,8 +197,18 @@ export async function fetchTransactions(accountUid: string, dateFrom: string, ba
       const mcc = t.merchant_category_code?.trim() || null;
       // Lo más descriptivo como texto principal; el resto, como detalle
       const candidates = [counterpart, remit, note, otherAcc && agent ? `${agent} (${otherAcc})` : otherAcc, codeText, mccLabel(mcc)].filter(Boolean) as string[];
-      const description = candidates[0] ?? (amount < 0 ? "Pago sin descripción" : "Ingreso sin descripción");
-      const detail = [...new Set(candidates.slice(1))].filter((x) => x !== codeText).join(" · ") || null;
+      let description = candidates[0] ?? (amount < 0 ? "Pago sin descripción" : "Ingreso sin descripción");
+      let detail = [...new Set(candidates.slice(1))].filter((x) => x !== codeText).join(" · ") || null;
+      let type = codeText;
+      // Compras con tarjeta / Bizum de BBVA: el comercio como nombre y «tipo · ciudad» debajo
+      const purchaseText = [remit, note].find((x) => parseBbvaPurchase(x));
+      const purchase = parseBbvaPurchase(purchaseText);
+      if (purchase) {
+        description = purchase.merchant;
+        const rest = candidates.filter((x) => x !== purchaseText && x !== codeText && !/^\*+$/.test(x) && norm(x) !== norm(purchase.merchant));
+        detail = [...new Set([purchaseDetail(purchase), ...rest].filter(Boolean))].join(" · ") || null;
+        type = codeText ?? purchase.type;
+      }
       const counter = amount < 0 ? t.creditor_account : t.debtor_account;
       out.push({
         bank,
@@ -206,7 +218,7 @@ export async function fetchTransactions(accountUid: string, dateFrom: string, ba
         date,
         description,
         detail,
-        type: codeText,
+        type,
         mcc,
         amount: Math.round(amount * 100) / 100,
         externalId: pending ? null : t.entry_reference || t.transaction_id || null,
