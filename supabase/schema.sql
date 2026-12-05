@@ -352,3 +352,27 @@ do $$ begin
       using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
   end if;
 end $$;
+
+-- ---------------------------------------------------------
+-- v8 · Liquidaciones del inquilino: cuando paga una lista, sus recibos se archivan y se empieza de 0
+-- ---------------------------------------------------------
+create table if not exists public.tenant_settlements (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  paid_on date not null,
+  amount numeric(12,2) not null,
+  from_date date,
+  to_date date,
+  created_at timestamptz not null default now()
+);
+create index if not exists tenant_settlements_user_idx on public.tenant_settlements (user_id, paid_on);
+alter table public.tenant_settlements enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'tenant_settlements') then
+    create policy "own rows" on public.tenant_settlements for all to authenticated
+      using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+  end if;
+end $$;
+-- Recibo liquidado = tiene settlement_id. Si se deshace la liquidación, vuelven a estar pendientes.
+alter table public.tenant_entries add column if not exists settlement_id uuid references public.tenant_settlements(id) on delete set null;
+create index if not exists tenant_entries_settlement_idx on public.tenant_entries (settlement_id);

@@ -249,7 +249,7 @@ export default async function EsteMes({ searchParams }: { searchParams: Promise<
     loadHouseMonth(supabase, d.year, month),
     supabase.from("bank_movements").select("id, bank, date, description, amount, action, category_id, line_id")
       .not("line_id", "is", null).gte("date", win.from).lt("date", win.to).order("date", { ascending: false }),
-    supabase.from("tenant_entries").select("amount"),
+    supabase.from("tenant_entries").select("amount").is("settlement_id", null),
     supabase.from("bank_movements").select("annual_id").not("annual_id", "is", null).gte("date", `${d.year}-01-01`).lt("date", `${d.year + 1}-01-01`),
   ]);
   const moves = new Map<string, LineMove[]>();

@@ -506,3 +506,31 @@ export async function deleteTenantEntry(form: FormData) {
   await check(supabase.from("tenant_entries").delete().eq("id", id));
   done();
 }
+
+/** El inquilino ha pagado la lista: los recibos pendientes se guardan en una liquidación y se empieza de 0 */
+export async function settleTenantList(form: FormData) {
+  const { supabase } = await getUser();
+  const { data } = await check(supabase.from("tenant_entries").select("id, date, amount").is("settlement_id", null));
+  const rows = data ?? [];
+  if (!rows.length) return;
+  // Lo cobrado = el importe de los recibos (si ya había pagos a cuenta apuntados, también entran en la liquidación)
+  const total = Math.round(rows.reduce((a, r) => a + Math.max(0, Number(r.amount)), 0) * 100) / 100;
+  const dates = rows.map((r) => r.date as string).sort();
+  const { data: s } = await check(supabase.from("tenant_settlements").insert({
+    paid_on: str(form, "paid_on") ?? new Date().toISOString().slice(0, 10),
+    amount: total,
+    from_date: dates[0],
+    to_date: dates[dates.length - 1],
+  }).select("id").single());
+  await check(supabase.from("tenant_entries").update({ settlement_id: s!.id }).in("id", rows.map((r) => r.id)));
+  done();
+}
+
+/** Deshace una liquidación: sus recibos vuelven a estar pendientes */
+export async function undoTenantSettlement(form: FormData) {
+  const { supabase } = await getUser();
+  const id = String(form.get("id"));
+  await check(supabase.from("tenant_entries").update({ settlement_id: null }).eq("settlement_id", id));
+  await check(supabase.from("tenant_settlements").delete().eq("id", id));
+  done();
+}
