@@ -7,6 +7,7 @@ import type { StoredAccount } from "@/lib/enableBanking";
 import type { SuggestedRow } from "@/lib/bankSuggest";
 import { deleteImportRule } from "@/app/importActions";
 import { getUser } from "@/lib/data";
+import { dropDecidedPending } from "@/lib/pending";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ const ACTION_LABEL: Record<string, string> = {
 export default async function ImportarPage({ searchParams }: { searchParams: Promise<{ error?: string; conectado?: string; sync?: string; cuentas?: string; cuentas_ok?: string }> }) {
   const sp = await searchParams;
   const { supabase } = await getUser();
+  // Lo ya revisado antes (también lo descartado) no se vuelve a pedir
+  await dropDecidedPending(supabase);
   const [categories, lines, rules, conns, pending] = await Promise.all([
     supabase.from("categories").select("*").order("sort_order"),
     supabase.from("budget_lines").select("*").order("sort_order"),
