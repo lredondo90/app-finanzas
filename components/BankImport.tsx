@@ -151,8 +151,8 @@ export default function BankImport({ categories, lines, initialRows, pendingMode
                 Usar el importe real del banco en ingresos y gastos fijos de ese mes (si no, solo se marcan como recibidos/pagados)
               </label>
             </div>
-            <button type="button" className="btn" disabled={saving || totals.n === 0} onClick={save}>
-              {saving ? "Guardando…" : pendingMode ? `Guardar ${totals.n} y descartar ${rows.length - totals.n}` : `Guardar ${totals.n} movimientos`}
+            <button type="button" className="btn" disabled={saving || (totals.n === 0 && !pendingMode)} onClick={save}>
+              {saving ? "Guardando…" : pendingMode ? (totals.n ? `Guardar ${totals.n} y descartar ${rows.length - totals.n}` : `Descartar ${rows.length}`) : `Guardar ${totals.n} movimientos`}
             </button>
           </div>
         </div>
