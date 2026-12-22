@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition, type ClipboardEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import { addMissingLine, dropExtraMovement, reconcileTrStatement, type ReconcileResult } from "@/app/trStatementActions";
 
@@ -14,11 +14,57 @@ export default function TrStatement() {
   const [busy, start] = useTransition();
   const router = useRouter();
 
-  const upload = (form: FormData) => start(async () => {
+  const [file, setFile] = useState<File | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const pasteBox = useRef<HTMLDivElement>(null);
+
+  const upload = (f: File) => start(async () => {
     setDone({});
+    setRes(null);
+    const form = new FormData();
+    form.append("file", f, f.name || "extracto.pdf");
     setRes(await reconcileTrStatement(form));
     router.refresh();
   });
+  // Al pegar o elegir el PDF se cuadra directamente, sin pulsar otro botón
+  const take = (f: File | null | undefined) => {
+    if (pasteBox.current) pasteBox.current.textContent = "";
+    if (!f) {
+      setHint("Lo que has pegado no es un archivo. En Trade Republic abre el PDF, pulsa Compartir → Copiar y vuelve a pegar aquí.");
+      return;
+    }
+    setHint(null);
+    setFile(f);
+    upload(f);
+  };
+  const fileFrom = (list: FileList | null | undefined, items?: DataTransferItemList | null) => {
+    const files = Array.from(list ?? []);
+    if (!files.length && items) for (const it of Array.from(items)) { const f = it.kind === "file" ? it.getAsFile() : null; if (f) files.push(f); }
+    return files.find((f) => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) ?? files[0];
+  };
+  const onPaste = (e: ClipboardEvent) => {
+    e.preventDefault();
+    take(fileFrom(e.clipboardData?.files, e.clipboardData?.items));
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    take(fileFrom(e.dataTransfer?.files, e.dataTransfer?.items));
+  };
+  // Botón «Pegar»: lee el portapapeles si el navegador lo permite
+  const pasteButton = async () => {
+    try {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        const type = it.types.find((t) => /pdf/i.test(t));
+        if (type) return take(new File([await it.getType(type)], "extracto.pdf", { type: "application/pdf" }));
+      }
+      take(null);
+    } catch {
+      pasteBox.current?.focus();
+      setHint("Mantén pulsado el recuadro y elige «Pegar».");
+    }
+  };
   const act = (key: string, fn: () => Promise<unknown>, label: string) => start(async () => {
     await fn();
     setDone((d) => ({ ...d, [key]: label }));
@@ -31,14 +77,35 @@ export default function TrStatement() {
 
   return (
     <div className="space-y-4">
-      <form action={upload} className="card space-y-3">
+      <div className="card space-y-3">
         <p className="text-sm text-ink2">
-          En la app de Trade Republic: <b>Perfil → Documentos → Extracto de cuenta</b> (o «Estado de cuenta»), elige el mes y descarga el PDF. Súbelo aquí.
+          En la app de Trade Republic: <b>Perfil → Documentos → Extracto de cuenta</b> (o «Estado de cuenta»), elige el mes y abre el PDF. Pulsa <b>Compartir → Copiar</b> y pégalo aquí.
         </p>
-        <input name="file" type="file" accept="application/pdf,.pdf" required className="block w-full text-sm" />
-        <button className="btn w-full sm:w-auto" disabled={busy}>{busy && !res ? "Leyendo el extracto…" : "Subir y cuadrar"}</button>
+        <div
+          ref={pasteBox}
+          contentEditable
+          suppressContentEditableWarning
+          inputMode="none"
+          onPaste={onPaste}
+          onDrop={onDrop}
+          onDragOver={(e) => e.preventDefault()}
+          onInput={(e) => { e.currentTarget.textContent = ""; }}
+          role="textbox"
+          aria-label="Pega aquí el PDF del extracto"
+          className="paste-box flex min-h-28 cursor-text items-center justify-center rounded-2xl border-2 border-dashed border-line px-4 py-6 text-center text-base text-muted caret-transparent outline-none focus:border-accent focus:text-ink2"
+          data-placeholder={file ? `📄 ${file.name || "extracto.pdf"}` : "Mantén pulsado aquí y elige «Pegar»"}
+        />
+        {hint && <p className="text-xs text-bad">{hint}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn flex-1 sm:flex-none" disabled={busy} onClick={pasteButton}>
+            {busy && !res ? "Leyendo el extracto…" : "Pegar"}
+          </button>
+          <button type="button" className="btn-ghost flex-1 sm:flex-none" disabled={busy} onClick={() => picker.current?.click()}>Elegir archivo</button>
+          {file && res && <button type="button" className="btn-ghost flex-1 sm:flex-none" disabled={busy} onClick={() => upload(file)}>Volver a cuadrar</button>}
+        </div>
+        <input ref={picker} type="file" className="hidden" onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
         <p className="text-xs text-muted">El PDF se lee en el servidor y no se guarda. Solo se guarda el nombre y la categoría de cada movimiento.</p>
-      </form>
+      </div>
 
       {res?.error && <p className="card border-bad/40 bg-bad/10 text-sm text-bad">{res.error}</p>}
 
