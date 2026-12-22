@@ -104,3 +104,9 @@ li:has(input[value="recibos"]:checked) .bills-only { display: block; }
 
 /* Safari: sin el triángulo de <details> (los movimientos se abren al tocarlos) */
 summary::-webkit-details-marker { display: none; }
+
+/* Recuadro donde se pega un archivo: siempre vacío, enseña su texto de ayuda */
+.paste-box:empty::before {
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
